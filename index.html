@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ManholeGuard | B2G Smart-City Manhole Safety &amp; Incident Management System</title>
+
+  <!-- Leaflet 1.9.4 CSS (OpenStreetMap GIS) -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Animated Cyber-Physical Radar & GIS Coordinate Grid Background -->
+  <div class="bg-grid-layer" aria-hidden="true"></div>
+  <div class="bg-radar-sweep" aria-hidden="true"></div>
+  <div class="bg-orb orb-cyan" aria-hidden="true"></div>
+  <div class="bg-orb orb-emerald" aria-hidden="true"></div>
+
+  <!-- Top Command Header -->
+  <header class="navbar">
+    <div class="nav-brand">
+      <div class="shield-logo" aria-hidden="true">
+        <span class="pulse-ring"></span>
+        MG
+      </div>
+      <div>
+        <div class="brand-title-row">
+          <h1>ManholeGuard</h1>
+          <span class="version-pill">B2G ENTERPRISE v1.0</span>
+        </div>
+        <p class="nav-subtitle">Cyber-Physical Urban Infrastructure Safety, GIS Telemetry &amp; SLA Compliance Platform</p>
+      </div>
+    </div>
+
+    <div class="nav-actions">
+      <span id="syncBadge" class="sync-badge offline">Initializing Telemetry...</span>
+      <nav class="tab-switcher" role="tablist">
+        <button class="tab-btn active" data-tab="citizenView" role="tab">Citizen GIS Portal</button>
+        <button class="tab-btn" data-tab="adminView" role="tab">Municipal Command</button>
+        <button class="tab-btn" data-tab="registryView" role="tab">Asset Registry</button>
+        <button class="tab-btn" data-tab="architectureView" role="tab">B2G &amp; IP Architecture</button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Real-Time SLA & Incident KPI Strip -->
+  <section class="kpi-strip">
+    <div class="kpi-card">
+      <span class="kpi-label">Total Logged Tickets</span>
+      <strong id="kpiTotal" class="kpi-value">0</strong>
+    </div>
+    <div class="kpi-card kpi-critical">
+      <span class="kpi-label">Critical / Unresolved</span>
+      <strong id="kpiPending" class="kpi-value">0</strong>
+    </div>
+    <div class="kpi-card kpi-progress">
+      <span class="kpi-label">Dispatched / In Progress</span>
+      <strong id="kpiInProgress" class="kpi-value">0</strong>
+    </div>
+    <div class="kpi-card kpi-resolved">
+      <span class="kpi-label">Geo-Verified Resolved</span>
+      <strong id="kpiResolved" class="kpi-value">0</strong>
+    </div>
+    <div class="kpi-card kpi-sla">
+      <span class="kpi-label">Mean SLA Turnaround</span>
+      <strong id="kpiAvgTime" class="kpi-value">-- hrs</strong>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       VIEW 1: ZERO-LOGIN CITIZEN REPORTING & LIVE OPENSTREETMAP GIS PORTAL
+       ===================================================================== -->
+  <main id="citizenView" class="view-section active">
+    <div class="portal-grid">
+      <!-- Interactive OpenStreetMap Canvas -->
+      <div class="glass-panel map-panel">
+        <div class="panel-toolbar">
+          <div class="filter-group">
+            <select id="statusFilter" aria-label="Filter by Status">
+              <option value="ALL">All Ticket Statuses</option>
+              <option value="Pending">Pending Dispatch</option>
+              <option value="In Progress">Contractor Dispatched</option>
+              <option value="Resolved">Geo-Verified Resolved</option>
+            </select>
+            <select id="categoryFilter" aria-label="Filter by Hazard Type">
+              <option value="ALL">All Hazard Categories</option>
+              <option value="Missing Cover">Missing Manhole Cover</option>
+              <option value="Broken Lid">Broken / Displaced Lid</option>
+              <option value="Overflow">Sewage Overflow / Waterlogged</option>
+            </select>
+          </div>
+
+          <div class="map-tools">
+            <button type="button" id="btnLocateMe" class="btn btn-secondary">
+              Locate My GPS
+            </button>
+            <button type="button" id="btnSimulateIoT" class="btn btn-iot" title="Simulate ESP32 Lid-Tilt Hardware Interrupt">
+              Simulate ESP32 Sensor Alert
+            </button>
+          </div>
+        </div>
+
+        <div id="map" class="leaflet-canvas"></div>
+
+        <div class="map-legend">
+          <span><i class="dot dot-critical"></i> Missing Cover (Critical)</span>
+          <span><i class="dot dot-broken"></i> Broken / Tilted Lid</span>
+          <span><i class="dot dot-overflow"></i> Overflow / Waterlogged</span>
+          <span><i class="dot dot-resolved"></i> Geo-Verified Resolved</span>
+          <span class="legend-hint">Click anywhere on the map or drag the cyan pin to lock GPS</span>
+        </div>
+      </div>
+
+      <!-- Zero-Login Citizen Hazard Submission Panel -->
+      <aside class="glass-panel form-panel">
+        <div class="panel-header">
+          <h2>Report Infrastructure Hazard</h2>
+          <span class="badge-dpdp">Zero-Login &bull; DPDP Compliant</span>
+        </div>
+
+        <form id="hazardForm" class="hazard-form">
+          <div class="coord-box">
+            <div>
+              <label>Locked GPS Coordinates</label>
+              <div id="coordDisplay" class="mono-text">18.46360, 73.86820</div>
+              <small id="addressDisplay" class="muted-text">Kondhwa Budruk, Pune Municipal Zone</small>
+            </div>
+            <span class="radius-tag">20m Duplicate Guard</span>
+          </div>
+
+          <input type="hidden" id="inputLat" value="18.4636" />
+          <input type="hidden" id="inputLng" value="73.8682" />
+          <input type="hidden" id="inputWard" value="Kondhwa Budruk" />
+
+          <div class="form-group">
+            <label for="inputCategory">Hazard Classification *</label>
+            <select id="inputCategory" required>
+              <option value="Missing Cover">Missing Manhole Cover (Fatal Fall Risk)</option>
+              <option value="Broken Lid">Broken / Cracked / Displaced Lid</option>
+              <option value="Overflow">Sewage Overflow / Monsoon Waterlogging</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="inputSeverity">SLA Priority Tier *</label>
+            <select id="inputSeverity" required>
+              <option value="Critical">P1 — Critical (Main Road / School / Hospital)</option>
+              <option value="High">P2 — High (Active Traffic Lane / Night Blindspot)</option>
+              <option value="Moderate">P3 — Moderate (Footpath / Residential Lane)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="inputDescription">Field Observation &amp; Nearest Landmark *</label>
+            <textarea
+              id="inputDescription"
+              rows="3"
+              placeholder="Describe exact road position, traffic risk, or waterlogging depth..."
+              required
+            ></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="inputPhoto">Geotagged Field Photo (Auto-Compressed &lt;150KB)</label>
+            <input type="file" id="inputPhoto" accept="image/*" capture="environment" />
+            <div id="photoPreviewWrap" class="photo-preview hidden">
+              <img id="photoPreviewImg" alt="Compressed Evidence Preview" />
+              <button type="button" id="btnClearPhoto" class="btn-remove-photo">Remove</button>
+            </div>
+          </div>
+
+          <p class="privacy-note">
+            Privacy by Design (DPDP Act 2023): No name, phone number, or personal identity is collected. Only road hazard telemetry and anonymous session hashes are stored.
+          </p>
+
+          <button type="submit" id="btnSubmitReport" class="btn btn-primary btn-block">
+            Dispatch Report &amp; Generate SLA Ticket
+          </button>
+        </form>
+
+        <!-- Official Ticket Receipt -->
+        <div id="ticketReceipt" class="ticket-receipt hidden">
+          <div class="receipt-header">
+            <span>MUNICIPAL SLA TICKET ISSUED</span>
+            <strong id="receiptTicketId" class="mono-text">MG-2026-0000</strong>
+          </div>
+          <p id="receiptMessage">Hazard synchronized in real time across ward command consoles.</p>
+          <div class="receipt-actions">
+            <button type="button" id="btnCopyComplaint" class="btn btn-secondary btn-sm">
+              Copy Official Grievance Brief
+            </button>
+            <button type="button" id="btnNewReport" class="btn btn-ghost btn-sm">
+              Log Another
+            </button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- =====================================================================
+       VIEW 2: MUNICIPAL COMMAND, 15M GEO-FENCED CLOSURE & CHART.JS ANALYTICS
+       ===================================================================== -->
+  <section id="adminView" class="view-section">
+    <div id="adminLockBox" class="glass-panel admin-lock-card">
+      <div class="modal-badge">ROLE-BASED WARD ACCESS CONTROL</div>
+      <h2>Municipal Engineering &amp; SLA Command Console</h2>
+      <p>
+        Enter Ward Officer / Evaluator Passcode to inspect photographic evidence, assign field contractors, enforce 15-meter geo-fenced repair verification, and export audit CSVs.
+      </p>
+      <form id="adminUnlockForm" class="unlock-form">
+        <input type="password" id="adminPinInput" placeholder="Enter Passcode (Demo: 1234)" required />
+        <button type="submit" class="btn btn-primary">Authenticate</button>
+      </form>
+      <small class="muted-text">Evaluation Passcode: <strong>1234</strong></small>
+    </div>
+
+    <div id="adminDashboardContent" class="hidden">
+      <!-- Anti-Fraud Geo-Fence Banner -->
+      <div class="glass-panel geofence-bar">
+        <div>
+          <strong>15-Meter Geo-Fenced Proof-of-Repair Lock:</strong>
+          <span class="muted-text">
+            Contractors cannot mark tickets <code>Resolved</code> unless their live GPS is within 15m of the manhole asset.
+          </span>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="chkDemoBypass" checked />
+          <span>Remote Demo Override (Allow resolving from desk during presentation)</span>
+        </label>
+      </div>
+
+      <!-- Charts & Telegram Webhook Grid -->
+      <div class="admin-top-grid">
+        <div class="glass-panel chart-panel">
+          <div class="panel-header">
+            <h3>Hazard Distribution by Category</h3>
+            <select id="analyticsWardFilter">
+              <option value="ALL">All Municipal Wards</option>
+              <option value="Kondhwa Budruk">Kondhwa Budruk</option>
+              <option value="Bibwewadi">Bibwewadi</option>
+              <option value="Katraj">Katraj</option>
+            </select>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="categoryChart"></canvas>
+          </div>
+        </div>
+
+        <div class="glass-panel chart-panel">
+          <div class="panel-header">
+            <h3>SLA Resolution Pipeline</h3>
+            <button type="button" id="btnExportCsv" class="btn btn-secondary btn-sm">
+              Export Audit CSV
+            </button>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="statusChart"></canvas>
+          </div>
+        </div>
+
+        <div class="glass-panel telegram-panel">
+          <div class="panel-header">
+            <h3>Instant Ward Alert Webhook</h3>
+            <span class="badge-dpdp">Telegram Bot API</span>
+          </div>
+          <p class="muted-text">
+            Dispatches instant alerts with GPS coordinates to junior engineers whenever a P1 Critical hazard or ESP32 hardware interrupt triggers.
+          </p>
+          <div class="form-group">
+            <label for="tgBotToken">Telegram Bot Token</label>
+            <input type="password" id="tgBotToken" placeholder="123456789:AAF..." />
+          </div>
+          <div class="form-group">
+            <label for="tgChatId">Ward Group Chat ID</label>
+            <input type="text" id="tgChatId" placeholder="-1001234567890" />
+          </div>
+          <button type="button" id="btnSaveTelegram" class="btn btn-secondary btn-block btn-sm">
+            Save Webhook Credentials
+          </button>
+          <small id="tgStatusText" class="muted-text">Webhook Status: Standby</small>
+        </div>
+      </div>
+
+      <!-- Active Incident Queue -->
+      <div class="glass-panel table-panel">
+        <div class="panel-header">
+          <h3>Central Incident Ticket Ledger (<code>reports</code>)</h3>
+          <span class="muted-text">Real-time Firestore sync across all field units</span>
+        </div>
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Ticket ID</th>
+                <th>Source &amp; Category</th>
+                <th>Ward &amp; GPS</th>
+                <th>Evidence</th>
+                <th>Votes</th>
+                <th>Assigned Contractor / JE</th>
+                <th>Status</th>
+                <th>Verify &amp; Save</th>
+              </tr>
+            </thead>
+            <tbody id="adminReportsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Immutable Audit Trail -->
+      <div class="glass-panel table-panel">
+        <div class="panel-header">
+          <h3>Immutable Administrative Audit Log (<code>admin_logs</code>)</h3>
+          <span class="muted-text">Tamper-evident accountability trail for municipal audits</span>
+        </div>
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Log ID</th>
+                <th>Ticket ID</th>
+                <th>Action &amp; Geo-Verification Status</th>
+                <th>Officer / Contractor</th>
+                <th>Timestamp (IST)</th>
+              </tr>
+            </thead>
+            <tbody id="adminLogsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       VIEW 3: MUNICIPAL MANHOLE ASSET REGISTRY
+       ===================================================================== -->
+  <section id="registryView" class="view-section">
+    <div class="glass-panel table-panel">
+      <div class="panel-header">
+        <h2>Municipal Underground Asset Registry (<code>manholes</code>)</h2>
+        <input type="text" id="registrySearch" class="search-input" placeholder="Search asset ID, ward, or landmark..." />
+      </div>
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Asset ID</th>
+              <th>Municipal Ward</th>
+              <th>Landmark / Corridor</th>
+              <th>GPS Coordinates</th>
+              <th>Telemetry Source</th>
+              <th>Condition</th>
+              <th>GIS</th>
+            </tr>
+          </thead>
+          <tbody id="registryTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       VIEW 4: B2G COMMERCIAL MODEL, INDIAN LAW COMPLIANCE & PATENT ROADMAP
+       ===================================================================== -->
+  <section id="architectureView" class="view-section">
+    <div class="arch-grid">
+      <div class="glass-panel">
+        <div class="modal-badge">PATENT STRATEGY (INDIAN PATENTS ACT SEC. 3(k))</div>
+        <h3>Cyber-Physical Patentability Architecture</h3>
+        <p class="muted-text" style="margin: 0.6rem 0;">
+          Pure software is restricted under Section 3(k) of the Indian Patents Act, 1970. <strong>ManholeGuard</strong> overcomes this by pairing cloud spatial fusion with physical edge hardware:
+        </p>
+        <ul class="arch-list">
+          <li><strong>Ultra-Low-Power Hardware Node (~10 µA):</strong> ESP32 microcontroller in Deep Sleep woken solely by hardware reed-switch tilt (&gt;15°) or ultrasonic overflow interrupts.</li>
+          <li><strong>20m Haversine Spatial Deduplication:</strong> Correlates citizen reports and hardware triggers within 20 meters into a single municipal work ticket.</li>
+          <li><strong>15m Geo-Fenced Proof-of-Repair Lock:</strong> Prevents fraudulent contractor closure by verifying field GPS proximity before unlocking ticket resolution.</li>
+        </ul>
+      </div>
+
+      <div class="glass-panel">
+        <div class="modal-badge">INDIAN REGULATORY &amp; PRIVACY COMPLIANCE</div>
+        <h3>DPDP Act 2023 &amp; Municipal SLA Governance</h3>
+        <ul class="arch-list" style="margin-top: 0.6rem;">
+          <li><strong>DPDP Act 2023 Data Minimization:</strong> Zero personal citizen data (no names, phone numbers, or Aadhaar) is collected. Sessions authenticate silently via cryptographic Anonymous UIDs.</li>
+          <li><strong>IT Act 2000 Auditability:</strong> Every status transition writes an append-only record to <code>admin_logs</code> with officer ID, GPS verification flag, and ISO timestamp.</li>
+          <li><strong>Smart City / AMRUT 2.0 Ready:</strong> Built on open standards (OpenStreetMap, GeoJSON, CSV) avoiding proprietary GIS vendor lock-in.</li>
+        </ul>
+      </div>
+
+      <div class="glass-panel">
+        <div class="modal-badge">B2G &amp; B2B COMMERCIALIZATION MODEL</div>
+        <h3>Scalable Revenue Streams</h3>
+        <ul class="arch-list" style="margin-top: 0.6rem;">
+          <li><strong>Tier 1 — Private Townships, IT Parks &amp; Campuses (B2B):</strong> Annual SaaS + sensor kit subscription (₹25,000–₹75,000/yr) for facility management teams.</li>
+          <li><strong>Tier 2 — Municipal Corporations &amp; Smart City SPVs (B2G):</strong> Per-ward annual SLA monitoring license + hardware AMC under Smart City / monsoon preparedness budgets.</li>
+          <li><strong>Tier 3 — Utility &amp; Telecom Duct Operators:</strong> Chamber intrusion and cover displacement monitoring for underground fiber networks.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 20-Meter Duplicate Detection Modal -->
+  <div id="duplicateModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="glass-panel modal-card">
+      <div class="modal-badge">20-METER SPATIAL DUPLICATE GUARD</div>
+      <h3>Active Hazard Ticket Already Exists Nearby</h3>
+      <p id="duplicateModalText">
+        An unresolved manhole report already exists within 20 meters of your selected GPS coordinates.
+      </p>
+      <div class="modal-actions">
+        <button type="button" id="btnMergeTicket" class="btn btn-primary">
+          Merge &amp; Upvote Existing Ticket (+1)
+        </button>
+        <button type="button" id="btnForceNewTicket" class="btn btn-ghost">
+          Create Separate Ticket Anyway
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Photo Evidence Inspection Modal -->
+  <div id="imageModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="glass-panel modal-card image-modal-card">
+      <div class="panel-header">
+        <h3 id="imageModalTitle">Geotagged Photographic Evidence</h3>
+        <button type="button" id="btnCloseImageModal" class="btn btn-ghost btn-sm">Close</button>
+      </div>
+      <img id="imageModalFull" alt="Full Evidence Preview" />
+    </div>
+  </div>
+
+  <footer class="app-footer">
+    <p>
+      <strong>ManholeGuard</strong> &bull; Cyber-Physical Urban Infrastructure Safety &amp; B2G SLA Platform &bull;
+      Engineered by Prathmesh Winedeshkar &amp; Team (VIT Pune)
+    </p>
+  </footer>
+
+  <!-- Leaflet 1.9.4 JS & Chart.js 4.4.3 CDN -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+  <!-- Application ES Modules -->
+  <script type="module" src="app.js"></script>
+</body>
+</html>
